@@ -88,6 +88,37 @@ def parallel_item_issues(text, from_docx=False):
     return bad
 
 
+# 用户 2026-12-06：对外联合声明不写费用金额与内部审批流程。
+# 只按章节限定检查，不全局禁「万元」——合作计划其他章节的费用表述合法。
+DECL_FORBIDDEN_RE = re.compile(
+    r'(?:\d+|[一二三四五六七八九十百千万两])+\s*万元|报批|向领导申请|开票|缴纳时点')
+
+
+def declaration_content_issues(text, from_docx=False):
+    """联合声明章节内不得出现费用金额、内部审批与结算条款。"""
+    if from_docx:
+        m = re.search(r'三、\s*联合声明(.*?)四、\s*重点实验室', text, re.S)
+        block = m.group(1) if m else ''
+    else:
+        lines = text.split('\n')
+        start = None
+        for i, l in enumerate(lines):
+            if re.match(r'^##\s*[^\n]*联合声明', l.strip()):
+                start = i
+                break
+        if start is None:
+            return []
+        end = len(lines)
+        for j in range(start + 1, len(lines)):
+            if re.match(r'^##\s+', lines[j].strip()):
+                end = j
+                break
+        block = '\n'.join(lines[start:end])
+    if not block:
+        return []
+    return sorted(set(x.group(0) for x in DECL_FORBIDDEN_RE.finditer(block)))
+
+
 def xml_text(fragment):
     return html.unescape(''.join(re.findall(r'<w:t(?:\s[^>]*)?>(.*?)</w:t>',
                                            fragment, re.S)))
@@ -163,6 +194,8 @@ def check_structure(path):
     results.append(('标点与格式一致性', not fmt, '、'.join(fmt)))
     pitems = parallel_item_issues(text, from_docx=True)
     results.append(('并列分项用分号', not pitems, '；'.join(pitems[:3])))
+    decl = declaration_content_issues(text, from_docx=True)
+    results.append(('声明内容不含费用与内部流程', not decl, '、'.join(decl[:4])))
 
     colors = (re.findall(r'<w:color w:val="([0-9A-Fa-f]{6})"', raw)
               + re.findall(r'<w:fill="([0-9A-Fa-f]{6})"', raw))
@@ -268,6 +301,8 @@ def check_markdown(md_path):
     results.append(('表题凝练（无拼接与辅助描述）', not tt_bad, '；'.join(tt_bad)))
     pitems = parallel_item_issues(src)
     results.append(('源稿并列分项用分号', not pitems, '；'.join(pitems[:3])))
+    decl = declaration_content_issues(src)
+    results.append(('源稿声明内容不含费用与内部流程', not decl, '、'.join(decl[:4])))
     heads = [l.strip() for l in src.split('\n') if re.match(r'^#{2,4}\s+', l.strip())]
     bad = []
     for h in heads:
