@@ -44,6 +44,10 @@ BANNED_DISCOURSE = [
     # 2026-12-06 用户批评：对方技术路线细节、臆造模型状态变量与 AI 式包装话术。
     '封装为产品', '客户产品包', '产品基底', '增量层',
     '以光谱指数', '面积乘单产', '模拟结果更新', '叶面积指数与生物量',
+    # 2026-12-06 用户批评：导语中对对方设定义务的祈使句、辅助性备注与牵强的本方角色。
+    '对接单位为', '依托光合组织生态体系开展', '署名顺序', '条款分工',
+    '起草单位席位', '由双方法定代表人或授权代表签署',
+    '承担技术条款编写', '提供应用实践材料',
 ]
 # 用户 2026-11-25 追加明确：即使作客观职责陈述，这两个行业行话也全篇不用。
 BANNED_JARGON = ['归口', '口径']
@@ -61,6 +65,27 @@ TABLE_TITLE_MAX = 10
 BANNED_TITLE_WORDS = ['对应关系', '对照', '申报口径', '政策窗口', '建议稿']
 LEGIT_COMPOUNDS = ['有关', '有效', '有机', '有序', '应用', '对应',
                    '具有', '为主', '所为', '认为']
+# 用户 2026-12-06：冒号引出的并列分项之间用分号「；」，不用逗号。
+# 依据 GB/T 15834—2011。原话：「四项事项之间应该用分号『；』隔开吧，
+# 你怎么不按照简中的写作规范来？长点记性」。
+LIST_INTRO_RE = re.compile(
+    r'(?:[二三四五六七八九十]+项|下列|以下|如下|分别为|分为|包含|包括|建立合作)')
+
+
+def parallel_item_issues(text, from_docx=False):
+    """冒号引出并列分项时，分项之间须用分号；只检查含列举引导词的句子。"""
+    bad = []
+    chunks = re.split(r'[。！？]' if from_docx else r'[。！？\n]', text)
+    for chunk in chunks:
+        m = re.search(r'[:：]', chunk)
+        if not m:
+            continue
+        head, tail = chunk[:m.start()], chunk[m.end():]
+        if len(head) > 45 or not LIST_INTRO_RE.search(head):
+            continue
+        if tail.count('，') >= 2 and '；' not in tail and '、' not in tail:
+            bad.append(chunk[:36])
+    return bad
 
 
 def xml_text(fragment):
@@ -136,6 +161,8 @@ def check_structure(path):
     if re.search(r'表\s*\d+\u3000', text):
         fmt.append('表题用了全角空格')
     results.append(('标点与格式一致性', not fmt, '、'.join(fmt)))
+    pitems = parallel_item_issues(text, from_docx=True)
+    results.append(('并列分项用分号', not pitems, '；'.join(pitems[:3])))
 
     colors = (re.findall(r'<w:color w:val="([0-9A-Fa-f]{6})"', raw)
               + re.findall(r'<w:fill="([0-9A-Fa-f]{6})"', raw))
@@ -239,6 +266,8 @@ def check_markdown(md_path):
         if hit or len(core) > TABLE_TITLE_MAX:
             tt_bad.append('%s（%s）' % (core, '、'.join(hit) if hit else '超长'))
     results.append(('表题凝练（无拼接与辅助描述）', not tt_bad, '；'.join(tt_bad)))
+    pitems = parallel_item_issues(src)
+    results.append(('源稿并列分项用分号', not pitems, '；'.join(pitems[:3])))
     heads = [l.strip() for l in src.split('\n') if re.match(r'^#{2,4}\s+', l.strip())]
     bad = []
     for h in heads:
