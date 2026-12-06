@@ -23,32 +23,40 @@ BANNED_TEXT = [
     '应避免的表述', '一页纸会谈备忘', '留档材料', '清稿提醒', '结尾免责声明',
     '一、结论', '结论摘要', '核心判断', '总体判断', '综上所述', '总的来说',
     '值得注意的是', '赋能', '抓手', '闭环', '颠覆', '需要的话我可以',
-    '中国农业大学前沿技术研究院',
-    # 2026-12-06 用户批评：标题中的定位性／包装性修饰语属辅助性描述。
-    '数据增值',
 ]
 BANNED_HEADING_WORDS = ['已', '须', '应', '需', '将', '为', '有',
                         '判断', '结论', '摘要', '核心判断']
-# 用户 2026-11-25 定稿删除的策论层与自评拔高：精确短语，不用宽泛词表。
-# 「最直接」「高度接近」「逐条对应」「建议稿」等在客观陈述中合法，不得据此禁用。
-BANNED_DISCOURSE = [
-    '主口径', '申报口径', '第一表述', '本次对接以', '本次拜访',
-    '另案衔接', '平台立项取得', '书面意见', '政策窗口',
-    '国家级赋权文件', '最高位阶', '可上溯', '国家级源头',
-    '不作为项目属性', '与建议稿逐条相关的条款见表', '逐条相关的条款',
-    '可争取事项有三项', '具备项目承接主体的机构属性',
-    '平台的产出为', '不以农业人工智能中心作为', '对应关系', '对照',
-    # 2026-12-05 用户批评：合作类文件中的辅助性描述与空泛时间点。
-    '不增加卫星投入', '不纳入首期依赖', '作为后续数据源', '不改变双方既有',
-    '首期六个月', '春播前具备交付条件', '后续数据源',
-    # 2026-12-06 用户批评：对方技术路线细节、臆造模型状态变量与 AI 式包装话术。
-    '封装为产品', '客户产品包', '产品基底', '增量层',
-    '以光谱指数', '面积乘单产', '模拟结果更新', '叶面积指数与生物量',
-    # 2026-12-06 用户批评：导语中对对方设定义务的祈使句、辅助性备注与牵强的本方角色。
-    '对接单位为', '依托光合组织生态体系开展', '署名顺序', '条款分工',
-    '起草单位席位', '由双方法定代表人或授权代表签署',
-    '承担技术条款编写', '提供应用实践材料',
+# 用词层按语义类归纳，不把案例中的机构名、金额、项目名、产品名、具体句子写进词表。
+# 机构名等专有事实从事实档案读取，脚本不硬编码；换项目只需更新档案。
+def profile_banned_names():
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        'references', '04-user-profile.md')
+    if not os.path.exists(path):
+        return []
+    src = open(path, encoding='utf-8').read()
+    return [m.group(1) for m in
+            re.finditer(r'「([^」]+)」为错误表述，全篇禁用', src)]
+
+# 策论元话语与自评拔高：通用词类＋窄语义模式。
+# 抽象不能宽到误伤合法表述（如「申报窗口」「第一批对接」），
+# 故保留语义类词表作主干，模式只覆盖可泛化的句式。
+META_DISCOURSE_PATTERNS = [
+    r'(?:申报|主)口径',
+    r'第一表述|另案衔接|平台立项取得|书面意见|政策窗口',
+    r'(?:最高位阶|国家级|唯一|首选|最直接)[^\n，。；]{0,6}(?:赋权|位阶|源头|依据|主体)',
+    r'具备[^\n，。；]{0,12}主体属性|与建议稿逐条相关|平台的产出为|对应关系|逐条对照',
+    r'不(?:增加|纳入|作为|改变)[^\n，。；]{0,14}',
 ]
+# 包装话术：通用词类，不随案例变化。
+BANNED_PACKAGING_WORDS = ['封装为产品', '产品包', '产品基底', '增量层']
+
+
+def meta_discourse_issues(text):
+    bad = []
+    for pat in META_DISCOURSE_PATTERNS:
+        bad.extend(x.group(0)[:20] for x in re.finditer(pat, text))
+    bad.extend(w for w in BANNED_PACKAGING_WORDS if w in text)
+    return sorted(set(bad))
 # 用户 2026-11-25 追加明确：即使作客观职责陈述，这两个行业行话也全篇不用。
 BANNED_JARGON = ['归口', '口径']
 # 用户 2026-12-06：旧式公文／法律文书动词不属简中常用词，一律换成
@@ -59,17 +67,16 @@ BANNED_ARCHAIC = ['载明', '载有', '列载', '登载',
 # 「四类客户新增服务与交付成果」被点名为 AI 式、辅助性、不凝练。
 BANNED_TABLE_TITLE_WORDS = ['新增', '与', '及', '成果', '情况', '一览',
                             '对照', '相关', '明细', '汇总', '说明',
-                            '分类', '列表', '数据增值']
+                            '分类', '列表']
 TABLE_TITLE_MAX = 10
 # 标题与表题不得用抽象关系词收尾
 BANNED_TITLE_WORDS = ['对应关系', '对照', '申报口径', '政策窗口', '建议稿']
 LEGIT_COMPOUNDS = ['有关', '有效', '有机', '有序', '应用', '对应',
                    '具有', '为主', '所为', '认为']
-# 用户 2026-12-06：冒号引出的并列分项之间用分号「；」，不用逗号。
-# 依据 GB/T 15834—2011。原话：「四项事项之间应该用分号『；』隔开吧，
-# 你怎么不按照简中的写作规范来？长点记性」。
+# 冒号引出的并列分项之间用分号「；」（GB/T 15834—2011）。
+# 引导词用通用列举词，不写具体案例中的动宾短语。
 LIST_INTRO_RE = re.compile(
-    r'(?:[二三四五六七八九十]+项|下列|以下|如下|分别为|分为|包含|包括|建立合作)')
+    r'(?:[二三四五六七八九十]+项|下列|以下|如下|分别为|分为|包含|包括)')
 
 
 def parallel_item_issues(text, from_docx=False):
@@ -88,35 +95,53 @@ def parallel_item_issues(text, from_docx=False):
     return bad
 
 
-# 用户 2026-12-06：对外联合声明不写费用金额与内部审批流程。
-# 只按章节限定检查，不全局禁「万元」——合作计划其他章节的费用表述合法。
+# 对外文本（声明／公报／宣言／对外文本）只写方向、分工、机制与边界：
+# 金额、结算与内部审批下沉到内部计划与单项协议。章节按标题类型识别，不写死章名。
+DECL_SECTION_RE = re.compile(r'声明|宣言|公报|对外文本')
 DECL_FORBIDDEN_RE = re.compile(
-    r'(?:\d+|[一二三四五六七八九十百千万两])+\s*万元|报批|向领导申请|开票|缴纳时点')
+    r'(?:\d+|[一二三四五六七八九十百千万两])+\s*(?:万元|亿元|元)'
+    r'|报批|审批|请示|内部申请|开票|缴纳|付款|结算|费用承担')
+
+
+def _declaration_blocks(text, from_docx):
+    if from_docx:
+        parts = re.split(r'(?=[一二三四五六七八九十]+、)', text)
+        return [p for p in parts if DECL_SECTION_RE.search(p[:16])]
+    blocks, cur, buf = [], None, []
+    for line in text.split('\n'):
+        if re.match(r'^#{2,3}\s+', line.strip()):
+            if cur and DECL_SECTION_RE.search(cur):
+                blocks.append('\n'.join(buf))
+            cur, buf = line.strip(), []
+        else:
+            buf.append(line)
+    if cur and DECL_SECTION_RE.search(cur):
+        blocks.append('\n'.join(buf))
+    return blocks
 
 
 def declaration_content_issues(text, from_docx=False):
-    """联合声明章节内不得出现费用金额、内部审批与结算条款。"""
-    if from_docx:
-        m = re.search(r'三、\s*联合声明(.*?)四、\s*重点实验室', text, re.S)
-        block = m.group(1) if m else ''
-    else:
-        lines = text.split('\n')
-        start = None
-        for i, l in enumerate(lines):
-            if re.match(r'^##\s*[^\n]*联合声明', l.strip()):
-                start = i
-                break
-        if start is None:
-            return []
-        end = len(lines)
-        for j in range(start + 1, len(lines)):
-            if re.match(r'^##\s+', lines[j].strip()):
-                end = j
-                break
-        block = '\n'.join(lines[start:end])
-    if not block:
-        return []
-    return sorted(set(x.group(0) for x in DECL_FORBIDDEN_RE.finditer(block)))
+    """对外文本章节内不得出现金额、结算与内部审批内容。"""
+    bad = []
+    for block in _declaration_blocks(text, from_docx):
+        bad.extend(x.group(0) for x in DECL_FORBIDDEN_RE.finditer(block))
+    return sorted(set(bad))
+
+
+# 导语只写主体、事项与并列结构：不写义务性祈使与补充说明性备注。
+LEAD_OBLIGATION_RE = re.compile(
+    r'依托[^\n，。；]{0,20}开展|(?:应|须|需)[^\n，。；]{0,10}开展'
+    r'|(?:对接|联系|承办)?单位为')
+
+
+def lead_obligation_issues(src):
+    lead = []
+    for line in src.split('\n'):
+        if re.match(r'^#{2,4}\s+', line.strip()):
+            break
+        lead.append(line)
+    return sorted(set(x.group(0)[:24]
+                      for x in LEAD_OBLIGATION_RE.finditer('\n'.join(lead))))
 
 
 def xml_text(fragment):
@@ -175,10 +200,11 @@ def check_structure(path):
     text = xml_text(raw)
     prose = strip_quoted(text)
     hits = [w for w in BANNED_TEXT if w in prose]
+    hits += [w for w in profile_banned_names() if w in prose]
     results.append(('无辅助性文字与套话', not hits, '、'.join(hits)))
     archaic = [w for w in BANNED_ARCHAIC if w in prose]
     results.append(('无旧式公文生硬词', not archaic, '、'.join(archaic)))
-    discourse = [w for w in BANNED_DISCOURSE if w in prose]
+    discourse = meta_discourse_issues(prose)
     results.append(('无策论元话语与自评拔高', not discourse, '、'.join(discourse)))
     jargon = [w for w in BANNED_JARGON if w in prose]
     results.append(('无「归口／口径」等行话', not jargon, '、'.join(jargon)))
@@ -301,6 +327,8 @@ def check_markdown(md_path):
     results.append(('表题凝练（无拼接与辅助描述）', not tt_bad, '；'.join(tt_bad)))
     pitems = parallel_item_issues(src)
     results.append(('源稿并列分项用分号', not pitems, '；'.join(pitems[:3])))
+    lead = lead_obligation_issues(src)
+    results.append(('源稿导语无义务性祈使与辅助备注', not lead, '、'.join(lead[:3])))
     decl = declaration_content_issues(src)
     results.append(('源稿声明内容不含费用与内部流程', not decl, '、'.join(decl[:4])))
     heads = [l.strip() for l in src.split('\n') if re.match(r'^#{2,4}\s+', l.strip())]
