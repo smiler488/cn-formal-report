@@ -47,6 +47,16 @@ BANNED_DISCOURSE = [
 ]
 # 用户 2026-11-25 追加明确：即使作客观职责陈述，这两个行业行话也全篇不用。
 BANNED_JARGON = ['归口', '口径']
+# 用户 2026-12-06：旧式公文／法律文书动词不属简中常用词，一律换成
+# 「包含／包括／列出／写明」等常用词。用户点名「载明」。
+BANNED_ARCHAIC = ['载明', '载有', '列载', '登载',
+                  '叙明', '订明', '兹将', '均系', '业经']
+# 用户 2026-12-06：表题须为凝练名词短语，禁拼接式长题与辅助性描述词。
+# 「四类客户新增服务与交付成果」被点名为 AI 式、辅助性、不凝练。
+BANNED_TABLE_TITLE_WORDS = ['新增', '与', '及', '成果', '情况', '一览',
+                            '对照', '相关', '明细', '汇总', '说明',
+                            '分类', '列表', '数据增值']
+TABLE_TITLE_MAX = 10
 # 标题与表题不得用抽象关系词收尾
 BANNED_TITLE_WORDS = ['对应关系', '对照', '申报口径', '政策窗口', '建议稿']
 LEGIT_COMPOUNDS = ['有关', '有效', '有机', '有序', '应用', '对应',
@@ -110,6 +120,8 @@ def check_structure(path):
     prose = strip_quoted(text)
     hits = [w for w in BANNED_TEXT if w in prose]
     results.append(('无辅助性文字与套话', not hits, '、'.join(hits)))
+    archaic = [w for w in BANNED_ARCHAIC if w in prose]
+    results.append(('无旧式公文生硬词', not archaic, '、'.join(archaic)))
     discourse = [w for w in BANNED_DISCOURSE if w in prose]
     results.append(('无策论元话语与自评拔高', not discourse, '、'.join(discourse)))
     jargon = [w for w in BANNED_JARGON if w in prose]
@@ -214,6 +226,19 @@ def check_markdown(md_path):
     src = open(md_path, encoding='utf-8').read()
     jargon = [w for w in BANNED_JARGON if w in strip_quoted(src)]
     results.append(('源稿无「归口／口径」等行话', not jargon, '、'.join(jargon)))
+    archaic = [w for w in BANNED_ARCHAIC if w in strip_quoted(src)]
+    results.append(('源稿无旧式公文生硬词', not archaic, '、'.join(archaic)))
+    # 用户 2026-12-06：表题须为凝练名词短语，不得拼接列名或堆辅助性描述。
+    tt_bad = []
+    for line in src.split('\n'):
+        m = re.match(r'^表\s*\d+\s+(.+?)\s*$', line.strip())
+        if not m:
+            continue
+        core = m.group(1)
+        hit = [w for w in BANNED_TABLE_TITLE_WORDS if w in core]
+        if hit or len(core) > TABLE_TITLE_MAX:
+            tt_bad.append('%s（%s）' % (core, '、'.join(hit) if hit else '超长'))
+    results.append(('表题凝练（无拼接与辅助描述）', not tt_bad, '；'.join(tt_bad)))
     heads = [l.strip() for l in src.split('\n') if re.match(r'^#{2,4}\s+', l.strip())]
     bad = []
     for h in heads:
